@@ -42,6 +42,7 @@ header button{background:#1a0716;color:#fff;width:44px;padding:0}
 #sync.on{background:#0a7a3e;opacity:1}
 
 #map{height:46vh;min-height:300px;background:#0e0e14}
+#map .pin{cursor:pointer}
 .leaflet-container{font-family:Manrope,sans-serif;background:#0e0e14}
 .leaflet-control-attribution{font-size:10px}
 .osm{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.6)}
@@ -204,8 +205,7 @@ dialog form{display:grid;gap:12px}
   <p class="note" id="oNote"></p>
 </div></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="config.js?v=3"></script>
+<script src="config.js?v=4"></script>
 <script>
 {
 const DB=(window.APP_CONFIG&&APP_CONFIG.dbUrl||'').replace(/\/$/,'');
@@ -259,28 +259,80 @@ function write(method,path,body){
 addEventListener('online',flush);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){flush();if(es&&es.readyState===2)connect()}});
 
-/* ---------- map ---------- */
-const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([50.4501,30.5234],12);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
-L.control.zoom({position:'topright'}).addTo(map);
-const pinIcon=(c,draft)=>L.divIcon({className:'',iconSize:[46,56],iconAnchor:[23,54],html:`<div class="pin${draft?' draft':''}">
+/* ---------- map (Google Maps if key set, otherwise OpenStreetMap) ---------- */
+const GKEY=window.APP_CONFIG&&APP_CONFIG.mapsKey||'';
+const KYIV=[50.4501,30.5234];
+const pinHtml=(c,draft)=>`<div class="pin${draft?' draft':''}">
   <svg class="p" viewBox="0 0 46 56"><path d="M23 54C9 38 4 31 4 22a19 19 0 0 1 38 0c0 9-5 16-19 32z" fill="#14121c" stroke="#fff" stroke-width="2.5"/></svg>
-  <span class="i" style="color:#f2a6c8">${ico(c)}</span><span class="h">♥</span></div>`});
-const layer=L.layerGroup().addTo(map);
-let draft=null,draftMk=null,C='home',H=1;
-function setDraft(ll,name){draft={lat:+ll[0].toFixed(6),lon:+ll[1].toFixed(6),place:name||''};
-  if(draftMk)draftMk.remove();draftMk=L.marker([draft.lat,draft.lon],{icon:pinIcon(C,1)}).addTo(map);
+  <span class="i" style="color:#f2a6c8">${ico(c)}</span><span class="h">♥</span></div>`;
+const pinEl=(c,draft)=>{const d=document.createElement('div');d.innerHTML=pinHtml(c,draft);const p=d.firstElementChild;p.style.transform='translateY(2px)';return p};
+let draft=null,C='home',H=1,results=[];
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.async=true;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+const M={ready:false,pins:[],dm:null,_q:[],
+  whenReady(f){this.ready?f():this._q.push(f)},
+  _go(){this.ready=true;this._q.splice(0).forEach(f=>f())}};
+async function tapAt(lat,lon,place){
+  setDraft([lat,lon],place||'');toast('Мітку поставлено');openNew(true);
+  if(place)return;
+  const nm=await M.reverse(lat,lon).catch(()=>null);
+  if(nm&&draft&&draft.lat===+lat.toFixed(6)){draft.place=nm;$('fQ').value=nm;$('fHint').textContent='📍 '+nm}
+}
+function initLeaflet(){
+  loadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js').then(()=>{
+    const map=L.map('map',{zoomControl:false}).setView(KYIV,12);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+    L.control.zoom({position:'topright'}).addTo(map);
+    const icon=(c,d)=>L.divIcon({className:'',iconSize:[46,56],iconAnchor:[23,54],html:pinHtml(c,d)});
+    const layer=L.layerGroup().addTo(map);
+    Object.assign(M,{
+      view:(ll,z)=>map.setView(ll,z),
+      setPins:list=>{layer.clearLayers();list.forEach(m=>L.marker([m.lat,m.lon],{icon:icon(m.cat)}).on('click',()=>focusCard(m.id)).addTo(layer))},
+      setDraftPin:(ll,c)=>{if(M.dm)M.dm.remove();M.dm=ll?L.marker(ll,{icon:icon(c,1)}).addTo(map):null},
+      reverse:async(lat,lon)=>{const j=await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=uk&zoom=18&lat=${lat}&lon=${lon}`)).json();const a=j.address||{};return j.name||[a.road,a.house_number].filter(Boolean).join(', ')||j.display_name},
+      search:async q=>{const r=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=uk&countrycodes=ua&viewbox=30.20,50.62,30.86,50.20&bounded=1&q=${encodeURIComponent(q)}`)).json();
+        return r.map(x=>{const p=x.display_name.split(', ');return{name:x.name||p[0],sub:p.slice(1,4).join(', '),lat:+x.lat,lon:+x.lon}})}
+    });
+    map.on('click',e=>tapAt(e.latlng.lat,e.latlng.lng));
+    M._go();
+  }).catch(()=>{$('map').innerHTML='<p class="note" style="padding:16px">Мапа не завантажилась. Перевір інтернет.</p>'});
+}
+async function initGoogle(){
+  window.__gInit=()=>{};
+  try{await loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GKEY)}&v=weekly&libraries=marker,places,geocoding&language=uk&region=UA&loading=async&callback=__gInit`)}catch(e){return initLeaflet()}
+  const wait=()=>new Promise(r=>{const t=setInterval(()=>{if(window.google&&google.maps&&google.maps.Map){clearInterval(t);r()}},50)});await wait();
+  const {Map}=await google.maps.importLibrary('maps');
+  const {AdvancedMarkerElement}=await google.maps.importLibrary('marker');
+  const {Place}=await google.maps.importLibrary('places');
+  const {Geocoder}=await google.maps.importLibrary('geocoding');
+  const map=new Map($('map'),{center:{lat:KYIV[0],lng:KYIV[1]},zoom:12,mapId:'DEMO_MAP_ID',colorScheme:'DARK',disableDefaultUI:true,zoomControl:true,clickableIcons:true,gestureHandling:'greedy'});
+  const geo=new Geocoder();
+  let pins=[];
+  Object.assign(M,{
+    view:(ll,z)=>{map.setCenter({lat:ll[0],lng:ll[1]});map.setZoom(z)},
+    setPins:list=>{pins.forEach(p=>p.map=null);pins=list.map(m=>{const mk=new AdvancedMarkerElement({map,position:{lat:m.lat,lng:m.lon},content:pinEl(m.cat)});mk.addListener('click',()=>focusCard(m.id));return mk})},
+    setDraftPin:(ll,c)=>{if(M.dm)M.dm.map=null;M.dm=ll?new AdvancedMarkerElement({map,position:{lat:ll[0],lng:ll[1]},content:pinEl(c,1),zIndex:999}):null},
+    reverse:async(lat,lon)=>{const r=await geo.geocode({location:{lat,lng:lon},language:'uk'});const a=r.results&&r.results[0];if(!a)return null;
+      const c=t=>(a.address_components.find(x=>x.types.includes(t))||{}).short_name;return [c('route'),c('street_number')].filter(Boolean).join(', ')||a.formatted_address},
+    search:async q=>{const {places}=await Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress','id'],locationBias:{center:{lat:KYIV[0],lng:KYIV[1]},radius:25000},language:'uk',region:'ua',maxResultCount:6});
+      return (places||[]).map(p=>({name:p.displayName,sub:(p.formattedAddress||'').replace(/, (Київ|Kyiv).*$/,''),lat:p.location.lat(),lon:p.location.lng(),pid:p.id}))}
+  });
+  map.addListener('click',async e=>{
+    if(!e.latLng)return;const lat=e.latLng.lat(),lon=e.latLng.lng();
+    if(e.placeId){e.stop();try{const p=new Place({id:e.placeId});await p.fetchFields({fields:['displayName','location']});setDraft([p.location.lat(),p.location.lng()],p.displayName,e.placeId);toast('Мітку поставлено');openNew(true);return}catch(_){}}
+    tapAt(lat,lon);
+  });
+  M._go();
+}
+function focusCard(id){const c=$('m'+id);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('hl');setTimeout(()=>c.classList.remove('hl'),1500)}}
+function setDraft(ll,name,pid){draft={lat:+(+ll[0]).toFixed(6),lon:+(+ll[1]).toFixed(6),place:name||'',pid:pid||''};
+  M.whenReady(()=>M.setDraftPin([draft.lat,draft.lon],C));
+  if(name)$('fQ').value=name;
   $('fHint').textContent='📍 '+(draft.place||'Мітку поставлено на мапі');}
-map.on('click',async e=>{
-  setDraft([e.latlng.lat,e.latlng.lng],'');
-  toast('Мітку поставлено');openNew(true);
-  try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=uk&zoom=18&lat=${draft.lat}&lon=${draft.lon}`);const j=await r.json();
-    if(j&&draft){const a=j.address||{};const nm=j.name||[a.road,a.house_number].filter(Boolean).join(', ')||j.display_name;draft.place=nm;$('fQ').value=nm;$('fHint').textContent='📍 '+nm}}catch(_){}
-});
+GKEY?initGoogle():initLeaflet();
 
 /* ---------- render ---------- */
 function lvl(r){let i=0;while(i+1<LV.length&&r>=LV[i+1][0])i++;return i}
-const route=m=>m.lat!=null?`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}`:'';
+const route=m=>m.lat!=null?`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}${m.pid?'&destination_place_id='+encodeURIComponent(m.pid):''}`:'';
 function render(){
   const g=S.meta?.giver||'Юля',d=S.meta?.doer||'Юрій',init=esc(g.charAt(0).toUpperCase());
   $('who').innerHTML=`${esc(g)} → ${esc(d)}<br><small>${pair?(pair.me==='g'?'я: '+esc(g):'я: '+esc(d)):''}</small>`;
@@ -304,8 +356,7 @@ function render(){
   $('active').innerHTML=act.length?act.map(m=>card(m,0)).join(''):'<div class="empty">Немає активних місій. Натисни «+ Нова місія».</div>';
   $('history').innerHTML=dn.length?dn.map(m=>card(m,1)).join(''):'<div class="empty">Ще нічого не виконано.</div>';
   $('histSum').textContent='Виконані місії ('+dn.length+')';
-  layer.clearLayers();
-  act.filter(m=>m.lat!=null).forEach(m=>{L.marker([m.lat,m.lon],{icon:pinIcon(m.cat)}).on('click',()=>{const c=$('m'+m.id);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('hl');setTimeout(()=>c.classList.remove('hl'),1500)}}).addTo(layer)});
+  M.whenReady(()=>M.setPins(act.filter(m=>m.lat!=null)));
 }
 
 /* ---------- actions ---------- */
@@ -331,37 +382,36 @@ function renderChips(){
   [...$('fH').children].forEach(x=>x.setAttribute('aria-pressed',+x.dataset.v===H));
 }
 function openNew(keep){if(!keep){$('fR').innerHTML=''}renderChips();if(!$('dNew').open)$('dNew').showModal()}
-function resetForm(){$('f').reset();$('fQ').value='';$('fR').innerHTML='';draft=null;if(draftMk){draftMk.remove();draftMk=null}C='home';H=1;$('fHint').textContent='Або закрий це вікно й торкнись потрібного місця на мапі.'}
+function resetForm(){$('f').reset();$('fQ').value='';$('fR').innerHTML='';draft=null;M.whenReady(()=>M.setDraftPin(null));C='home';H=1;$('fHint').textContent='Або закрий це вікно й торкнись потрібного місця на мапі.'}
 $('fab').onclick=()=>openNew();
 $('fX').onclick=()=>{$('dNew').close()};
 $('ideas').innerHTML=IDEAS.map((x,i)=>`<button type="button" data-i="${i}">${esc(x[0])}</button>`).join('');
-$('ideas').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=IDEAS[b.dataset.i];$('fT').value=x[0];$('fD').value=x[1];H=x[2];C=x[3];renderChips();if(draftMk)setDraft([draft.lat,draft.lon],draft.place)};
-$('fC').onclick=e=>{const b=e.target.closest('button');if(!b)return;C=b.dataset.c;renderChips();if(draft)setDraft([draft.lat,draft.lon],draft.place)};
+$('ideas').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=IDEAS[b.dataset.i];$('fT').value=x[0];$('fD').value=x[1];H=x[2];C=x[3];renderChips();if(draft)setDraft([draft.lat,draft.lon],draft.place,draft.pid)};
+$('fC').onclick=e=>{const b=e.target.closest('button');if(!b)return;C=b.dataset.c;renderChips();if(draft)setDraft([draft.lat,draft.lon],draft.place,draft.pid)};
 $('fH').onclick=e=>{const b=e.target.closest('button');if(!b)return;H=+b.dataset.v;renderChips()};
 function parseLL(t){const r=/@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t)||/[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(t)||/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t)||/^\s*(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)\s*$/.exec(t);return r?[+r[1],+r[2]]:null}
-let results=[];
 async function search(){
   const q=$('fQ').value.trim();if(!q)return;
   const ll=parseLL(q);
-  if(ll){setDraft(ll,'Місце з Google Карт');map.setView(ll,16);$('fR').innerHTML='';return}
+  if(ll){setDraft(ll,'Місце з Google Карт');M.whenReady(()=>M.view(ll,16));$('fR').innerHTML='';return}
   if(/^https?:\/\//i.test(q)){$('fR').innerHTML='<p class="note">У цьому посиланні немає координат. Знайди місце за назвою або торкнись мапи.</p>';return}
   $('fR').innerHTML='<p class="note">Шукаю…</p>';
   try{
-    const u=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=uk&countrycodes=ua&viewbox=30.20,50.62,30.86,50.20&bounded=1&q=${encodeURIComponent(q)}`;
-    results=await (await fetch(u)).json();
-    $('fR').innerHTML=results.length?results.map((r,i)=>{const p=r.display_name.split(', ');return `<button type="button" data-r="${i}">${esc(r.name||p[0])}<small>${esc(p.slice(r.name?1:1,4).join(', '))}</small></button>`}).join(''):'<p class="note">Нічого не знайдено в Києві. Спробуй інакше або торкнись мапи.</p>';
+    if(!M.ready)throw 0;
+    results=await M.search(q);
+    $('fR').innerHTML=results.length?results.map((r,i)=>`<button type="button" data-r="${i}">${esc(r.name)}<small>${esc(r.sub)}</small></button>`).join(''):'<p class="note">Нічого не знайдено в Києві. Спробуй інакше або торкнись мапи.</p>';
   }catch(_){$('fR').innerHTML='<p class="note">Пошук зараз недоступний. Торкнись мапи, щоб поставити мітку.</p>'}
 }
 $('fS').onclick=search;
 $('fQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search()}});
-$('fR').onclick=e=>{const b=e.target.closest('button[data-r]');if(!b)return;const r=results[b.dataset.r];const nm=r.name||r.display_name.split(', ')[0];
-  setDraft([+r.lat,+r.lon],nm);$('fQ').value=nm;$('fR').innerHTML='';map.setView([+r.lat,+r.lon],16)};
+$('fR').onclick=e=>{const b=e.target.closest('button[data-r]');if(!b)return;const r=results[b.dataset.r];
+  setDraft([r.lat,r.lon],r.name,r.pid);$('fR').innerHTML='';M.view([r.lat,r.lon],16)};
 $('f').onsubmit=e=>{e.preventDefault();const t=$('fT').value.trim();if(!t)return;
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const m={id,t,d:$('fD').value.trim(),h:H,cat:C,done:0,ts:Date.now()};
-  if(draft){m.lat=draft.lat;m.lon=draft.lon;m.place=draft.place||$('fQ').value.trim()}
+  if(draft){m.lat=draft.lat;m.lon=draft.lon;m.place=draft.place||$('fQ').value.trim();if(draft.pid)m.pid=draft.pid}
   write('PUT','missions/'+id,m);$('dNew').close();resetForm();toast(DB?'Місію видано — вона вже в іншому телефоні':'Місію видано');
-  if(m.lat!=null)map.setView([m.lat,m.lon],14);
+  if(m.lat!=null)M.whenReady(()=>M.view([m.lat,m.lon],14));
 };
 $('dNew').addEventListener('close',()=>{});
 
