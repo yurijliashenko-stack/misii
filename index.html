@@ -74,6 +74,13 @@ h2{font-size:28px;margin:12px 0 10px}
 .m .act{grid-column:2;display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .m.done .tag{background:var(--sea)}
 .m.done h3{text-decoration:line-through;text-decoration-color:var(--sea)}
+.tabs{display:flex;gap:6px;margin:14px 0 12px;overflow-x:auto}
+.tabs button{flex:1 0 auto;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:800;font-size:15px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs .n{display:inline-block;min-width:20px;margin-inline-start:6px;padding:0 6px;border-radius:10px;background:var(--pink);color:#1a0716;font-size:13px}
+.m .for{grid-column:2;font-size:13px;color:var(--mute);font-weight:600}
+.m.mine{border-top-color:var(--sea)}
+.m.mine .tag{background:var(--sea)}
 .empty{color:var(--mute);border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center}
 details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center;margin-top:12px}
 
@@ -123,25 +130,20 @@ dialog form{display:grid;gap:12px}
 <div id="map" aria-label="Мапа Києва з мітками місій"></div>
 
 <div class="stats">
-  <div class="st"><b id="sResp">0</b><span>Повага</span></div>
-  <div class="st"><b id="sLvl">1</b><span id="sLvlName">Рівень</span><div class="bar"><i id="sBar" style="width:0"></i></div></div>
-  <div class="st"><b id="sDone">0</b><span>Виконано</span></div>
-  <div class="st"><b id="sAct">0</b><span>Активні</span></div>
+  <div class="st"><b id="sResp">0</b><span id="sMe">Моя повага</span><div class="bar"><i id="sBar" style="width:0"></i></div></div>
+  <div class="st"><b id="sResp2">0</b><span id="sPartner">Повага партнера</span><div class="bar"><i id="sBar2" style="width:0;background:var(--pink)"></i></div></div>
+  <div class="st"><b id="sDone">0</b><span>Виконано разом</span></div>
 </div>
 
 <main>
-  <h2 id="actTitle">Активні місії</h2>
-  <div class="list" id="active"></div>
-  <details>
-    <summary id="histSum">Виконані місії</summary>
-    <div class="list" id="history"></div>
-  </details>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="list" id="list"></div>
 </main>
 
 <button id="fab" type="button">+ Нова місія</button>
 
 <dialog id="dNew"><form id="f">
-  <h2 style="margin:0">Нова місія</h2>
+  <h2 style="margin:0" id="newTitle">Нова місія</h2>
   <div class="chips" id="ideas"></div>
   <label>Назва<input id="fT" required maxlength="60" placeholder="Напр., принеси мені каву"></label>
   <label>Деталі<textarea id="fD" maxlength="200" placeholder="Що, де, до котрої години"></textarea></label>
@@ -166,8 +168,8 @@ dialog form{display:grid;gap:12px}
 
 <dialog id="dSet"><form method="dialog" id="sf">
   <h2 style="margin:0">Налаштування</h2>
-  <label>Хто видає місії<input id="nG" maxlength="20"></label>
-  <label>Хто виконує<input id="nD" maxlength="20"></label>
+  <label>Перша людина<input id="nG" maxlength="20"></label>
+  <label>Друга людина<input id="nD" maxlength="20"></label>
   <div class="lbl">Я на цьому телефоні
     <div class="chips" id="meC"></div>
   </div>
@@ -198,11 +200,11 @@ dialog form{display:grid;gap:12px}
 
 <div id="onb" hidden><div class="in">
   <h1>Місії для двох</h1>
-  <p>Побутові справи як ігрові місії. Один видає завдання з місцем на мапі Києва, другий виконує й отримує сердечка та повагу.</p>
+  <p>Побутові справи як ігрові місії. Ви обоє видаєте одне одному завдання з місцем на мапі Києва, виконуєте їх і заробляєте сердечка та повагу.</p>
   <div class="box">
     <strong>Ми починаємо</strong>
-    <div class="row"><label>Хто видає місії<input id="oG" value="Юля" maxlength="20"></label><label>Хто виконує<input id="oD" value="Юрій" maxlength="20"></label></div>
-    <div class="chips" id="oMe"></div>
+    <div class="row"><label>Твоє ім'я<input id="oG" value="Юрій" maxlength="20"></label><label>Ім'я партнера<input id="oD" value="Юля" maxlength="20"></label></div>
+    <div class="chips" id="oMe" hidden></div>
     <button class="pk" id="oNew" type="button">Створити нашу пару</button>
   </div>
   <div class="box">
@@ -213,7 +215,7 @@ dialog form{display:grid;gap:12px}
   <p class="note" id="oNote"></p>
 </div></div>
 
-<script src="config.js?v=5"></script>
+<script src="config.js?v=6"></script>
 <script>
 {
 const DB=(window.APP_CONFIG&&APP_CONFIG.dbUrl||'').replace(/\/$/,'');
@@ -231,13 +233,17 @@ const CATS={
  home:['Дім','<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5"/>'],
  car:['Дорога','<path d="M5 16l2-6h10l2 6M4 16h16v3H4zM7 19v2M17 19v2"/>']};
 const ico=(c,cls)=>`<svg class="${cls||''}" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(CATS[c]||CATS.home)[1]}</svg>`;
-const IDEAS=[['Принеси мені каву','Айс американо, будь ласка. Дуже хочу спати.',1,'coffee'],['Купи квитки','Кіно або концерт на вихідні, обери сам.',2,'ticket'],['Велика закупівля','Список у телефоні. Нічого не забути, нічого зайвого.',2,'shop'],['Сплануй побачення','Обери місце, забронюй столик і не кажи, куди ми йдемо.',3,'date'],['Прогулянка без телефонів','Телефони в кишеню, маршрут обираю я.',1,'date'],['Забери мене','Бути вчасно і з моїм плейлистом.',2,'car'],['Сніданок у ліжко','Кава і щось смачне до 10:00.',2,'food'],['Посуд до блиску','Вся раковина, без «намочити до ранку».',1,'home'],['Квіти без приводу','Просто так. Це важливо.',3,'date']];
+const IDEAS=[['Принеси мені каву','Айс американо, будь ласка. Дуже хочу спати.',1,'coffee'],['Купи квитки','Кіно або концерт на вихідні, обери сам(а).',2,'ticket'],['Велика закупівля','Список у телефоні. Нічого не забути, нічого зайвого.',2,'shop'],['Сплануй побачення','Обери місце, забронюй столик і не кажи, куди ми йдемо.',3,'date'],['Прогулянка без телефонів','Телефони в кишеню, маршрут обираю я.',1,'date'],['Забери мене','Бути вчасно і з моїм плейлистом.',2,'car'],['Сніданок у ліжко','Кава і щось смачне до 10:00.',2,'food'],['Посуд до блиску','Вся раковина, без «намочити до ранку».',1,'home'],['Квіти без приводу','Просто так. Це важливо.',3,'date']];
 
 /* ---------- state ---------- */
 let pair=ls.get('pair',null);          // {code, me:'g'|'d'}
 let S=ls.get('cache',null)||{meta:{giver:'Юля',doer:'Юрій'},missions:{}};
 const ms=()=>Object.values(S.missions||{}).filter(Boolean);
-const resp=()=>ms().filter(m=>m.done).reduce((a,m)=>a+PTS[m.h||1],0);
+const ME=()=>pair?.me||'g',OTHER=k=>k==='g'?'d':'g';
+const nameOf=k=>k==='g'?(S.meta?.giver||'Юля'):(S.meta?.doer||'Юрій');
+const toOf=m=>m.to||'d',fromOf=m=>m.from||OTHER(toOf(m));
+const respOf=k=>ms().filter(m=>m.done&&toOf(m)===k).reduce((a,m)=>a+PTS[m.h||1],0);
+let TAB=ls.get('tab','me');
 function saveCache(){ls.set('cache',S)}
 
 /* ---------- sync (Firebase Realtime Database REST + streaming) ---------- */
@@ -342,34 +348,56 @@ GKEY?initGoogle():initLeaflet();
 function lvl(r){let i=0;while(i+1<LV.length&&r>=LV[i+1][0])i++;return i}
 const route=m=>m.lat!=null?`https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}${m.pid?'&destination_place_id='+encodeURIComponent(m.pid):''}`:'';
 function render(){
-  const g=S.meta?.giver||'Юля',d=S.meta?.doer||'Юрій',init=esc(g.charAt(0).toUpperCase());
-  $('who').innerHTML=`${esc(g)} → ${esc(d)}<br><small>${pair?(pair.me==='g'?'я: '+esc(g):'я: '+esc(d)):''}</small>`;
+  const me=ME(),pt=OTHER(me),meN=nameOf(me),ptN=nameOf(pt);
+  $('who').innerHTML=`${esc(nameOf('g'))} ♥ ${esc(nameOf('d'))}<br><small>${pair?'я: '+esc(meN):''}</small>`;
   const all=ms(),act=all.filter(m=>!m.done).sort((a,b)=>b.ts-a.ts),dn=all.filter(m=>m.done).sort((a,b)=>b.done-a.done);
-  const R=resp(),i=lvl(R),cur=LV[i][0],nx=LV[i+1]?LV[i+1][0]:cur;
-  $('sResp').textContent=R;$('sLvl').textContent=i+1;$('sLvlName').textContent=LV[i][1];
-  $('sBar').style.width=(nx>cur?Math.round((R-cur)/(nx-cur)*100):100)+'%';
-  $('sDone').textContent=dn.length;$('sAct').textContent=act.length;
-  $('actTitle').textContent='Місії для '+d;
-  const card=(m,done)=>`<article class="m${done?' done':''}" id="m${esc(m.id)}">
-    <div class="tag">${init}</div>
+  const forMe=act.filter(m=>toOf(m)===me),fromMe=act.filter(m=>toOf(m)===pt);
+  const bar=(R,el,lab,who)=>{const i=lvl(R),cur=LV[i][0],nx=LV[i+1]?LV[i+1][0]:cur;el.style.width=(nx>cur?Math.round((R-cur)/(nx-cur)*100):100)+'%';lab.textContent=`${who} · рів. ${i+1} «${LV[i][1]}»`};
+  const R1=respOf(me),R2=respOf(pt);
+  $('sResp').textContent=R1;bar(R1,$('sBar'),$('sMe'),'Моя повага');
+  $('sResp2').textContent=R2;bar(R2,$('sBar2'),$('sPartner'),ptN);
+  $('sDone').textContent=dn.length;
+  $('fab').textContent='+ Місія для '+ptN;$('newTitle').textContent='Нова місія для '+ptN;
+  const tabs=[['me','Для мене',forMe.length],['from','Від мене',fromMe.length],['done','Виконані',0]];
+  $('tabs').innerHTML=tabs.map(([k,l,n])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB===k}">${l}${n?`<span class="n">${n}</span>`:''}</button>`).join('');
+  const fmt=t=>new Date(t).toLocaleDateString('uk-UA',{day:'numeric',month:'long'});
+  const card=m=>{const f=fromOf(m),to=toOf(m),mineGiven=f===me,done=!!m.done,id=esc(m.id);
+    return `<article class="m${done?' done':''}${mineGiven&&!done?' mine':''}" id="m${id}">
+    <div class="tag">${esc(nameOf(f).charAt(0).toUpperCase())}</div>
     <h3>${esc(m.t)}</h3>
-    <div class="hh">+${'♥'.repeat(m.h||1)} ${esc(g)} оцінить це · +${PTS[m.h||1]} поваги</div>
+    <div class="hh">+${'♥'.repeat(m.h||1)} ${esc(nameOf(f))} оцінить це · +${PTS[m.h||1]} поваги</div>
     <p>${esc(m.d||'')}</p>
     ${m.place||m.lat!=null?`<div class="pl">📍 ${esc(m.place||'Мітка на мапі')}</div>`:''}
-    <div class="act">${done?`<button class="ghost" data-a="undo" data-id="${esc(m.id)}" type="button">Повернути</button>`:
-     `<button class="go" data-a="done" data-id="${esc(m.id)}" type="button">Виконано</button>
-      ${m.lat!=null?`<a class="btn ghost" href="${esc(route(m))}" target="_blank" rel="noopener">Маршрут</a>`:''}
-      <button class="ghost" data-a="share" data-id="${esc(m.id)}" type="button">Надіслати</button>
-      <button class="ghost" data-a="del" data-id="${esc(m.id)}" type="button">Скасувати</button>`}</div></article>`;
-  $('active').innerHTML=act.length?act.map(m=>card(m,0)).join(''):'<div class="empty">Немає активних місій. Натисни «+ Нова місія».</div>';
-  $('history').innerHTML=dn.length?dn.map(m=>card(m,1)).join(''):'<div class="empty">Ще нічого не виконано.</div>';
-  $('histSum').textContent='Виконані місії ('+dn.length+')';
-  M.whenReady(()=>M.setPins(act.filter(m=>m.lat!=null)));
+    ${done?`<div class="for">✓ ${esc(nameOf(to))} · ${fmt(m.done)}</div>`:mineGiven?`<div class="for">Для ${esc(nameOf(to))}</div>`:''}
+    <div class="act">${done?(mineGiven?`<button class="ghost" data-a="undo" data-id="${id}" type="button">Не зараховувати</button>`:''):
+      (to===me?`<button class="go" data-a="done" data-id="${id}" type="button">Виконано</button>`:'')+
+      (m.lat!=null?`<a class="btn ghost" href="${esc(route(m))}" target="_blank" rel="noopener">Маршрут</a>`:'')+
+      (mineGiven?`<button class="ghost" data-a="share" data-id="${id}" type="button">Нагадати</button><button class="ghost" data-a="del" data-id="${id}" type="button">Скасувати</button>`:'')}</div></article>`};
+  const list=TAB==='me'?forMe:TAB==='from'?fromMe:dn;
+  const empty={me:`Для тебе поки немає місій. Відпочивай 😌`,from:`Ти ще нічого не доручив(ла). Натисни «+ Місія для ${esc(ptN)}».`,done:'Ще нічого не виконано.'}[TAB];
+  $('list').innerHTML=list.length?list.map(card).join(''):`<div class="empty">${empty}</div>`;
+  M.whenReady(()=>M.setPins((TAB==='done'?forMe:list).filter(m=>m.lat!=null)));
+  notify(all,me);
 }
+$('tabs').onclick=e=>{const b=e.target.closest('button[data-tab]');if(!b)return;TAB=b.dataset.tab;ls.set('tab',TAB);render()};
+/* знати, що нового з'явилося від партнера */
+function notify(all,me){
+  if(!pair)return;const seen=ls.get('seen',null),now={};
+  for(const m of all)now[m.id]=m.done?1:0;
+  if(seen&&S.meta&&S.meta.giver){
+    const pt=nameOf(OTHER(me));
+    const nw=all.filter(m=>!(m.id in seen)&&toOf(m)===me&&!m.done);
+    const fin=all.filter(m=>m.done&&seen[m.id]===0&&fromOf(m)===me);
+    if(fin.length)showWin(`${pt} виконав(ла): ${fin[0].t}`,`+${PTS[fin[0].h||1]} поваги для ${pt}`);
+    else if(nw.length)toast(`🎯 Нова місія від ${pt}: ${nw[0].t}`);
+  }
+  ls.set('seen',now);
+}
+function showWin(t,sub){$('winTxt').textContent=t+(sub?' · '+sub:'');$('win').classList.add('on');$('winOk').focus()}
 
 /* ---------- actions ---------- */
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2000)}
-function missionText(m){const g=S.meta?.giver||'Юля';return `🎯 НОВА МІСІЯ від ${g}: ${m.t.toUpperCase()}${m.d?'\n'+m.d:''}${m.lat!=null?'\n📍 '+(m.place?m.place+' — ':'')+route(m):''}\n+${'♥'.repeat(m.h||1)} ${g} оцінить це`}
+function missionText(m){const g=nameOf(fromOf(m));return `🎯 МІСІЯ від ${g}: ${m.t.toUpperCase()}${m.d?'\n'+m.d:''}${m.lat!=null?'\n📍 '+(m.place?m.place+' — ':'')+route(m):''}\n+${'♥'.repeat(m.h||1)} ${g} оцінить це`}
 async function share(text){
   if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name==='AbortError')return}}
   try{await navigator.clipboard.writeText(text);toast('Скопійовано — встав у месенджер')}catch(_){toast('Не вдалося скопіювати')}
@@ -377,7 +405,7 @@ async function share(text){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;
   const m=S.missions[b.dataset.id];if(!m)return;const a=b.dataset.a;
-  if(a==='done'){write('PATCH','missions/'+m.id,{done:Date.now()});$('winTxt').textContent=m.t+' · +'+PTS[m.h||1]+' поваги';$('win').classList.add('on');$('winOk').focus()}
+  if(a==='done'){write('PATCH','missions/'+m.id,{done:Date.now()});showWin(m.t,'+'+PTS[m.h||1]+' поваги · '+nameOf(fromOf(m))+' оцінить це')}
   if(a==='undo')write('PATCH','missions/'+m.id,{done:0});
   if(a==='del')write('DELETE','missions/'+m.id);
   if(a==='share')share(missionText(m));
@@ -416,9 +444,9 @@ $('fR').onclick=e=>{const b=e.target.closest('button[data-r]');if(!b)return;cons
   setDraft([r.lat,r.lon],r.name,r.pid);$('fR').innerHTML='';M.view([r.lat,r.lon],16)};
 $('f').onsubmit=e=>{e.preventDefault();const t=$('fT').value.trim();if(!t)return;
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  const m={id,t,d:$('fD').value.trim(),h:H,cat:C,done:0,ts:Date.now()};
+  const m={id,t,d:$('fD').value.trim(),h:H,cat:C,done:0,ts:Date.now(),from:ME(),to:OTHER(ME())};
   if(draft){m.lat=draft.lat;m.lon=draft.lon;m.place=draft.place||$('fQ').value.trim();if(draft.pid)m.pid=draft.pid}
-  write('PUT','missions/'+id,m);$('dNew').close();resetForm();toast(DB?'Місію видано — вона вже в іншому телефоні':'Місію видано');
+  write('PUT','missions/'+id,m);$('dNew').close();resetForm();TAB='from';ls.set('tab',TAB);render();toast(DB?'Місію надіслано '+nameOf(OTHER(ME())):'Місію видано');
   if(m.lat!=null)M.whenReady(()=>M.view([m.lat,m.lon],14));
 };
 $('dNew').addEventListener('close',()=>{});
@@ -449,10 +477,10 @@ $('oMe').onclick=e=>{const b=e.target.closest('button');if(!b)return;e.preventDe
 $('oG').oninput=$('oD').oninput=drawOMe;
 function newCode(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('')}
 $('oNew').onclick=()=>{
-  pair={code:newCode(),me:oMe};ls.set('pair',pair);
-  S={meta:{giver:$('oG').value.trim()||'Юля',doer:$('oD').value.trim()||'Юрій'},missions:{}};
+  pair={code:newCode(),me:'g'};ls.set('pair',pair);ls.set('seen',null);
+  S={meta:{giver:$('oG').value.trim()||'Я',doer:$('oD').value.trim()||'Партнер'},missions:{}};
   const seed=[['Принеси мені каву','Айс американо, будь ласка. Дуже хочу спати.',1,'coffee','Золоті ворота',50.4487,30.5134],['Сплануй побачення','Обери місце, забронюй столик і не кажи, куди ми йдемо.',3,'date','Андріївський узвіз',50.4591,30.5165]];
-  seed.forEach(([t,d,h,cat,place,lat,lon],i)=>{const id='s'+i+Date.now().toString(36);S.missions[id]={id,t,d,h,cat,place,lat,lon,done:0,ts:Date.now()-i}});
+  seed.forEach(([t,d,h,cat,place,lat,lon],i)=>{const id='s'+i+Date.now().toString(36);S.missions[id]={id,t,d,h,cat,place,lat,lon,done:0,ts:Date.now()-i,from:i?'d':'g',to:i?'g':'d'}});
   saveCache();
   if(DB){queue.push(['PUT','',S]);ls.set('queue',queue);flush().then(connect)}
   $('onb').hidden=true;render();
@@ -462,7 +490,7 @@ function codeFrom(t){t=String(t||'');const j=/join=([a-z0-9]{12,40})/i.exec(t);i
   const c=t.replace(/\b([a-z0-9]{4}) ([a-z0-9]{4}) ([a-z0-9]{4})\b/gi,'$1$2$3');
   const all=[...c.matchAll(/(?:^|[^a-z0-9])([a-z0-9]{12})(?![a-z0-9])/gi)].map(m=>m[1]);
   return all.length?all.at(-1).toLowerCase():null}
-function join(code){pair={code,me:'d'};ls.set('pair',pair);queue.length=0;ls.set('queue',queue);S={meta:{giver:'',doer:''},missions:{}};saveCache();$('onb').hidden=true;connect();render();
+function join(code){pair={code,me:'d'};ls.set('pair',pair);ls.set('seen',null);queue.length=0;ls.set('queue',queue);S={meta:{giver:'',doer:''},missions:{}};saveCache();$('onb').hidden=true;connect();render();
   history.replaceState(null,'',location.pathname);toast('Ви в парі! Перевір у ⚙, хто ти на цьому телефоні.');setTimeout(()=>$('setBtn').click(),800)}
 $('sJoin').onclick=()=>{const c=codeFrom($('sCode').value);if(!c){toast('Не бачу коду. Встав 12 символів з запрошення.');return}if(pair&&c===pair.code){toast('Це вже ваша пара');return}$('dSet').close();join(c)};
 $('oJoin').onclick=()=>{const c=codeFrom($('oCode').value);if(!c){$('oNote').textContent='Не бачу коду в цьому тексті. Встав повне запрошення.';return}join(c)};
