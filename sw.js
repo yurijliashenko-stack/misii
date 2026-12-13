@@ -1,4 +1,4 @@
-const V='missions-v9';
+const V='missions-v10';
 const SHELL=['./','index.html','config.js?v=6','manifest.webmanifest','icon-192.png',
  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});

@@ -357,7 +357,7 @@ function render(){
   $('sResp').textContent=R1;bar(R1,$('sBar'),$('sMe'),'Моя повага');
   $('sResp2').textContent=R2;bar(R2,$('sBar2'),$('sPartner'),ptN);
   $('sDone').textContent=dn.length;
-  $('fab').textContent='+ Місія для '+ptN;$('newTitle').textContent='Нова місія для '+ptN;
+  $('fab').textContent='+ Місія → '+ptN;$('newTitle').textContent='Нова місія → '+ptN;
   const tabs=[['me','Для мене',forMe.length],['from','Від мене',fromMe.length],['done','Виконані',0]];
   $('tabs').innerHTML=tabs.map(([k,l,n])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB===k}">${l}${n?`<span class="n">${n}</span>`:''}</button>`).join('');
   const fmt=t=>new Date(t).toLocaleDateString('uk-UA',{day:'numeric',month:'long'});
@@ -368,13 +368,13 @@ function render(){
     <div class="hh">+${'♥'.repeat(m.h||1)} ${esc(nameOf(f))} оцінить це · +${PTS[m.h||1]} поваги</div>
     <p>${esc(m.d||'')}</p>
     ${m.place||m.lat!=null?`<div class="pl">📍 ${esc(m.place||'Мітка на мапі')}</div>`:''}
-    ${done?`<div class="for">✓ ${esc(nameOf(to))} · ${fmt(m.done)}</div>`:mineGiven?`<div class="for">Для ${esc(nameOf(to))}</div>`:''}
+    ${done?`<div class="for">✓ ${esc(nameOf(to))} · ${fmt(m.done)}</div>`:mineGiven?`<div class="for">→ ${esc(nameOf(to))}</div>`:''}
     <div class="act">${done?(mineGiven?`<button class="ghost" data-a="undo" data-id="${id}" type="button">Не зараховувати</button>`:''):
       (to===me?`<button class="go" data-a="done" data-id="${id}" type="button">Виконано</button>`:'')+
       (m.lat!=null?`<a class="btn ghost" href="${esc(route(m))}" target="_blank" rel="noopener">Маршрут</a>`:'')+
       (mineGiven?`<button class="ghost" data-a="share" data-id="${id}" type="button">Нагадати</button><button class="ghost" data-a="del" data-id="${id}" type="button">Скасувати</button>`:'')}</div></article>`};
   const list=TAB==='me'?forMe:TAB==='from'?fromMe:dn;
-  const empty={me:`Для тебе поки немає місій. Відпочивай 😌`,from:`Ти ще нічого не доручив(ла). Натисни «+ Місія для ${esc(ptN)}».`,done:'Ще нічого не виконано.'}[TAB];
+  const empty={me:`Для тебе поки немає місій. Відпочивай 😌`,from:`Ти ще нічого не доручив(ла). Натисни «+ Місія → ${esc(ptN)}».`,done:'Ще нічого не виконано.'}[TAB];
   $('list').innerHTML=list.length?list.map(card).join(''):`<div class="empty">${empty}</div>`;
   M.whenReady(()=>M.setPins((TAB==='done'?forMe:list).filter(m=>m.lat!=null)));
   notify(all,me);
@@ -388,7 +388,7 @@ function notify(all,me){
     const pt=nameOf(OTHER(me));
     const nw=all.filter(m=>!(m.id in seen)&&toOf(m)===me&&!m.done);
     const fin=all.filter(m=>m.done&&seen[m.id]===0&&fromOf(m)===me);
-    if(fin.length)showWin(`${pt} виконав(ла): ${fin[0].t}`,`+${PTS[fin[0].h||1]} поваги для ${pt}`);
+    if(fin.length)showWin(`${pt}: ${fin[0].t} ✓`,`+${PTS[fin[0].h||1]} поваги → ${pt}`);
     else if(nw.length)toast(`🎯 Нова місія від ${pt}: ${nw[0].t}`);
   }
   ls.set('seen',now);
@@ -446,7 +446,7 @@ $('f').onsubmit=e=>{e.preventDefault();const t=$('fT').value.trim();if(!t)return
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const m={id,t,d:$('fD').value.trim(),h:H,cat:C,done:0,ts:Date.now(),from:ME(),to:OTHER(ME())};
   if(draft){m.lat=draft.lat;m.lon=draft.lon;m.place=draft.place||$('fQ').value.trim();if(draft.pid)m.pid=draft.pid}
-  write('PUT','missions/'+id,m);$('dNew').close();resetForm();TAB='from';ls.set('tab',TAB);render();toast(DB?'Місію надіслано '+nameOf(OTHER(ME())):'Місію видано');
+  write('PUT','missions/'+id,m);$('dNew').close();resetForm();TAB='from';ls.set('tab',TAB);render();toast(DB?'Місію надіслано → '+nameOf(OTHER(ME())):'Місію видано');
   if(m.lat!=null)M.whenReady(()=>M.view([m.lat,m.lon],14));
 };
 $('dNew').addEventListener('close',()=>{});
