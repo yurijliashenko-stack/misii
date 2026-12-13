@@ -179,7 +179,7 @@ dialog form{display:grid;gap:12px}
   <div class="box" style="display:grid;gap:8px">
     <strong>Приєднатися до пари партнера</strong>
     <p class="note">Встав код або запрошення, яке тобі надіслали. Місії на цьому телефоні заміняться спільними.</p>
-    <input id="sCode" placeholder="Код пари" autocomplete="off" autocapitalize="off">
+    <textarea id="sCode" rows="2" placeholder="Код пари або все запрошення" autocomplete="off" autocapitalize="off"></textarea>
     <button type="button" class="ghost" id="sJoin">Приєднатися</button>
   </div>
   <button type="button" class="ghost" id="leave">Вийти з пари на цьому телефоні</button>
@@ -207,7 +207,7 @@ dialog form{display:grid;gap:12px}
   </div>
   <div class="box">
     <strong>Мене запросили</strong>
-    <label>Встав запрошення або код<input id="oCode" placeholder="Код пари" autocomplete="off" autocapitalize="off"></label>
+    <label>Встав запрошення або код<textarea id="oCode" rows="3" placeholder="Код пари або все запрошення" autocomplete="off" autocapitalize="off"></textarea></label>
     <button class="go" id="oJoin" type="button">Приєднатися</button>
   </div>
   <p class="note" id="oNote"></p>
@@ -458,7 +458,10 @@ $('oNew').onclick=()=>{
   $('onb').hidden=true;render();
   setTimeout(()=>$('setBtn').click(),400);
 };
-function codeFrom(t){t=String(t||'');const m=/join=([a-z0-9]{12,40})/i.exec(t)||/(?:^|\s)([a-z0-9]{12})(?:\s|$)/i.exec(t.replace(/(\b[a-z0-9]{4}) (?=[a-z0-9]{4}\b)/gi,'$1').replace(/(\b[a-z0-9]{8}) (?=[a-z0-9]{4}\b)/gi,'$1'))||/^\s*([a-z0-9]{12,40})\s*$/i.exec(t.replace(/\s+/g,''));return m?m[1].toLowerCase():null}
+function codeFrom(t){t=String(t||'');const j=/join=([a-z0-9]{12,40})/i.exec(t);if(j)return j[1].toLowerCase();
+  const c=t.replace(/\b([a-z0-9]{4}) ([a-z0-9]{4}) ([a-z0-9]{4})\b/gi,'$1$2$3');
+  const all=[...c.matchAll(/(?:^|[^a-z0-9])([a-z0-9]{12})(?![a-z0-9])/gi)].map(m=>m[1]);
+  return all.length?all.at(-1).toLowerCase():null}
 function join(code){pair={code,me:'d'};ls.set('pair',pair);queue.length=0;ls.set('queue',queue);S={meta:{giver:'',doer:''},missions:{}};saveCache();$('onb').hidden=true;connect();render();
   history.replaceState(null,'',location.pathname);toast('Ви в парі! Перевір у ⚙, хто ти на цьому телефоні.');setTimeout(()=>$('setBtn').click(),800)}
 $('sJoin').onclick=()=>{const c=codeFrom($('sCode').value);if(!c){toast('Не бачу коду. Встав 12 символів з запрошення.');return}if(pair&&c===pair.code){toast('Це вже ваша пара');return}$('dSet').close();join(c)};
