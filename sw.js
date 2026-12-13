@@ -1,4 +1,4 @@
-const V='missions-v4';
+const V='missions-v5';
 const SHELL=['./','index.html','config.js?v=3','manifest.webmanifest','icon-192.png',
  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
