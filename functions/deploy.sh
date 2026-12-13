@@ -4,7 +4,7 @@ set -e
 gcloud config set project misii-dlia-dvokh -q
 gcloud services enable cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com eventarc.googleapis.com artifactregistry.googleapis.com pubsub.googleapis.com --quiet
 rm -rf ~/misii && git clone -q --depth 1 https://github.com/yurijliashenko-stack/misii ~/misii && cd ~/misii/functions
-gcloud functions deploy missionPush --gen2 --runtime=nodejs20 --region=europe-west1 --source=. --entry-point=missionPush \
+gcloud functions deploy missionPush --gen2 --runtime=nodejs22 --region=europe-west1 --source=. --entry-point=missionPush \
   --trigger-event-filters=type=google.firebase.database.ref.v1.written \
   --trigger-event-filters=instance=misii-dlia-dvokh-default-rtdb \
   --trigger-event-filters-path-pattern='ref=couples/{code}/{kind}/{id}' \
