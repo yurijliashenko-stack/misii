@@ -174,6 +174,11 @@ dialog form{display:grid;gap:12px}
     <div class="chips" id="meC"></div>
   </div>
   <div class="box" style="display:grid;gap:8px">
+    <strong>🔔 Сповіщення</strong>
+    <p class="note" id="pushInfo"></p>
+    <button type="button" class="pk" id="pushBtn">Увімкнути сповіщення</button>
+  </div>
+  <div class="box" style="display:grid;gap:8px">
     <p class="note" id="pairInfo"></p>
     <div class="big" id="pairCode" style="font-size:30px;color:var(--sun);letter-spacing:.06em"></div>
     <div class="row"><button type="button" class="go" id="copyInv">Надіслати запрошення</button></div>
@@ -215,7 +220,7 @@ dialog form{display:grid;gap:12px}
   <p class="note" id="oNote"></p>
 </div></div>
 
-<script src="config.js?v=6"></script>
+<script src="config.js?v=7"></script>
 <script>
 {
 const DB=(window.APP_CONFIG&&APP_CONFIG.dbUrl||'').replace(/\/$/,'');
@@ -456,9 +461,9 @@ const meChips=(el,me,g,d)=>{el.innerHTML=[['g',g],['d',d]].map(([k,n])=>`<button
 let meSel='g';
 $('setBtn').onclick=()=>{$('nG').value=S.meta?.giver||'';$('nD').value=S.meta?.doer||'';meSel=pair?.me||'g';meChips($('meC'),meSel,S.meta?.giver,S.meta?.doer);
   $('pairInfo').textContent=pair?(DB?'Код вашої пари. Партнер вводить його у своєму застосунку: ⚙ → «Приєднатися до пари партнера».':'Синхронізація ще не налаштована: місії зберігаються лише на цьому телефоні.'):'';
-  $('pairCode').textContent=pair?pair.code.replace(/(.{4})(?=.)/g,'$1 '):'';$('sCode').value='';
+  $('pairCode').textContent=pair?pair.code.replace(/(.{4})(?=.)/g,'$1 '):'';$('sCode').value='';drawPush();
   $('dSet').showModal()};
-$('meC').onclick=e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();meSel=b.dataset.me;meChips($('meC'),meSel,S.meta?.giver,S.meta?.doer);if(pair){pair.me=meSel;ls.set('pair',pair);render()}};
+$('meC').onclick=e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();meSel=b.dataset.me;meChips($('meC'),meSel,S.meta?.giver,S.meta?.doer);if(pair){pair.me=meSel;ls.set('pair',pair);render();drawPush();if(ls.get('pushOn',false))saveSub().catch(()=>{})}};
 $('dSet').addEventListener('close',()=>{if($('dSet').returnValue!=='ok')return;
   write('PATCH','meta',{giver:$('nG').value.trim()||S.meta.giver,doer:$('nD').value.trim()||S.meta.doer});
   pair.me=meSel;ls.set('pair',pair);render()});
@@ -469,6 +474,42 @@ const inviteText=()=>`💗 Запрошення в «Місії для двох�
 ${pair.code}`;
 $('copyInv').onclick=()=>share(inviteText());
 $('leave').onclick=()=>{if(es)es.close();localStorage.clear();location.hash='';location.reload()};
+
+/* push notifications */
+const VAPID='BHCX-pu8zqHBDXN5fo-c6b1asiN8PYYQRkbmDsBccL563tiAqpi1WlQlclF8Njy4IXDlYHrfIyntE7ViXzL9r8I';
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...b].map(c=>c.charCodeAt(0)))};
+const subKey=sub=>btoa(sub.endpoint).replace(/[^a-z0-9]/gi,'').slice(-40);
+function pushState(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))
+    return isIOS&&!standalone?['ios','Сповіщення працюють лише в застосунку з екрана «Додому». Додай його через Safari → Поділитися → «На екран „Додому“» і відкрий з іконки.']:['no','Цей браузер не підтримує сповіщення.'];
+  if(!DB||!pair)return['no','Спершу створи пару або приєднайся до неї.'];
+  if(Notification.permission==='denied')return['denied','Сповіщення заборонені. Увімкни їх у Параметрах iPhone → Сповіщення → «Місії».'];
+  return[ls.get('pushOn',false)&&Notification.permission==='granted'?'on':'off',''];
+}
+function drawPush(){const[st,msg]=pushState();const b=$('pushBtn');
+  $('pushInfo').textContent=st==='on'?`Увімкнено: прийде, коли ${nameOf(OTHER(ME()))} дасть тобі місію або виконає твою.`:msg||'Отримуй сповіщення про нові й виконані місії, навіть коли телефон заблокований.';
+  b.hidden=!(st==='on'||st==='off');b.textContent=st==='on'?'Надіслати тестове сповіщення':'Увімкнути сповіщення'}
+async function saveSub(){
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+  const j=sub.toJSON(),k=subKey(sub),me=ME();
+  await fetch(ref('subs/'+me+'/'+k),{method:'PUT',body:JSON.stringify({endpoint:j.endpoint,keys:j.keys,ts:Date.now()})});
+  await fetch(ref('subs/'+OTHER(me)+'/'+k),{method:'DELETE'});
+  ls.set('pushOn',true);
+}
+$('pushBtn').onclick=async()=>{
+  const[st]=pushState();
+  try{
+    if(st==='on'){await fetch(ref('ping/'+ME()),{method:'PUT',body:JSON.stringify(Date.now())});toast('Тестове сповіщення надіслано');return}
+    const p=await Notification.requestPermission();
+    if(p!=='granted'){drawPush();toast('Сповіщення не дозволено');return}
+    await saveSub();drawPush();toast('Сповіщення увімкнено 🔔');
+  }catch(e){toast('Не вдалося увімкнути: '+(e.message||e))}
+};
+// оновлювати підписку при запуску й при зміні «хто я»
+if(ls.get('pushOn',false)&&'Notification' in window&&Notification.permission==='granted'&&pair&&DB)saveSub().catch(()=>{});
 
 /* onboarding */
 let oMe='g';
